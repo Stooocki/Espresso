@@ -633,36 +633,13 @@ function daysAgo(ts){return Math.floor((Date.now()-ts)/86400000);}
 
 /* ===== Übersicht (Tab 1) und Tab-Leiste ===== */
 const MONTHS=["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
-function sinceText(ts){
-  const m=Math.floor((Date.now()-ts)/60000);
-  if(m<1)return["jetzt","gerade eben"];
-  if(m<60)return[m,m===1?"Minute":"Minuten"];
-  const h=Math.floor(m/60);
-  if(h<24)return[h,h===1?"Stunde":"Stunden"];
-  const d=Math.floor(h/24);
-  return[d,d===1?"Tag":"Tage"];
-}
 function Home({recipes,onOpen,onQuick,onSettings}){
   const t=useT();
-  const[yearOpen,setYearOpen]=useState(false);
   const shots=recipes.flatMap(r=>(r.brews||[]).map(b=>({b,r}))).sort((a,b)=>(b.b.date||0)-(a.b.date||0));
   const weekAgo=Date.now()-7*86400000;
   const week=shots.filter(x=>x.b.date>=weekAgo).length;
-  const last=shots[0];
-  const[sv,sl]=last?sinceText(last.b.date):["–","kein Shot bisher"];
   const cd={background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:14};
-  const tiles=[[shots.length,shots.length===1?"Shot":"Shots"],[week,"in den letzten 7 Tagen"],[recipes.length,recipes.length===1?"Bohne im Tagebuch":"Bohnen im Tagebuch"],[sv,last?`${sl} seit dem letzten Shot`:sl]];
-  // Jahresrückblick
-  const yr=new Date().getFullYear();
-  const ys=shots.filter(x=>new Date(x.b.date).getFullYear()===yr);
-  const yRated=ys.filter(x=>x.b.rating>0);
-  const yAvg=yRated.length?(yRated.reduce((a,x)=>a+x.b.rating,0)/yRated.length).toFixed(1):"–";
-  const count=(arr,key)=>{const m={};arr.forEach(x=>{const k=key(x);m[k]=(m[k]||0)+1;});return Object.entries(m).sort((a,b)=>b[1]-a[1])[0];};
-  const topBean=count(ys,x=>x.r.name);
-  const topMonth=count(ys,x=>new Date(x.b.date).getMonth());
-  const topGrind=count(ys,x=>x.b.grind);
-  const yBeans=new Set(ys.map(x=>x.r.id)).size;
-  const yTiles=[["Shots",ys.length],["Bohnen probiert",yBeans],["Ø Bewertung",yAvg],["Stärkster Monat",topMonth?MONTHS[+topMonth[0]]:"–"]];
+  const tiles=[[shots.length,shots.length===1?"Shot":"Shots"],[week,"letzte 7 Tage"],[recipes.length,recipes.length===1?"Bohne":"Bohnen"]];
   return <div style={{minHeight:"100vh",background:t.BG,paddingBottom:130}}>
     <div style={{padding:"calc(18px + env(safe-area-inset-top)) 16px 10px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
       <button onClick={onSettings} aria-label="Einstellungen" style={{background:"none",border:"none",padding:6,cursor:"pointer",color:t.TX,fontSize:22,lineHeight:1}}>⚙️</button>
@@ -670,27 +647,7 @@ function Home({recipes,onOpen,onQuick,onSettings}){
       <button onClick={onQuick} aria-label="Shot hinzufügen" style={{width:48,height:48,borderRadius:24,border:"none",background:t.BR,color:"#fff",fontSize:30,lineHeight:1,cursor:"pointer",boxShadow:"0 2px 10px rgba(0,0,0,0.18)"}}>+</button>
     </div>
     <div style={{padding:"4px 14px"}}>
-      <div onClick={()=>setYearOpen(!yearOpen)} style={{...cd,padding:"16px 18px",cursor:"pointer",marginBottom:10}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-          <div style={{fontSize:18,fontWeight:700,color:t.TX}}>🎁 Entdecke dein Jahr!</div>
-          <span style={{color:t.MT,fontSize:14}}>{yearOpen?"▲":"▼"}</span>
-        </div>
-        <div style={{fontSize:13,color:t.MT,marginTop:4}}>Schau dir dein Kaffeejahr {yr} an!</div>
-        {yearOpen&&(ys.length===0
-          ?<div style={{marginTop:14,fontSize:13,color:t.MT}}>Dieses Jahr gibt es noch keine Shots.</div>
-          :<div style={{marginTop:14}}>
-            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-              {yTiles.map(([l,v])=><div key={l} style={{background:t.BG,borderRadius:10,padding:"10px 8px",textAlign:"center"}}>
-                <div style={{fontSize:l==="Stärkster Monat"?16:22,fontWeight:800,color:t.BR}}>{v}</div>
-                <div style={{fontSize:11,color:t.MT,marginTop:2}}>{l}</div></div>)}
-            </div>
-            <div style={{fontSize:13,color:t.TX,marginTop:12,lineHeight:1.7}}>
-              {topBean&&<div>🏆 Meistgetrunken: <b>{topBean[0]}</b> ({topBean[1]}×)</div>}
-              {topGrind&&<div>⚙️ Häufigster Mahlgrad: <b>{topGrind[0]}</b> ({topGrind[1]}×)</div>}
-            </div>
-          </div>)}
-      </div>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:6}}>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:6}}>
         {tiles.map(([v,l],i)=><div key={i} style={{...cd,padding:"16px 8px",textAlign:"center"}}>
           <div style={{fontSize:30,fontWeight:800,color:t.BR,lineHeight:1.1}}>{v}</div>
           <div style={{fontSize:13,color:t.TX,marginTop:4,lineHeight:1.3}}>{l}</div>
