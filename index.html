@@ -68,6 +68,35 @@ function SD({value,size=13}){
       {(full||half)&&<span style={{position:"absolute",left:0,top:0,overflow:"hidden",width:full?"100%":"50%",color:ST,fontSize:size,whiteSpace:"nowrap"}}>★</span>}
     </span>);})}</span>;
 }
+const PO="Pour Over";
+const mOf=b=>b&&b.method===PO?PO:"Espresso";
+function defaultsFor(r,m){
+  if(m===PO){
+    const l=[...(r.brews||[])].filter(b=>mOf(b)===PO).sort((a,b)=>b.date-a.date)[0];
+    const b=l||{dose:15,yld:240,temp:94,grind:30,bloomWater:40,bloomTime:40};
+    return{dose:b.dose,yld:b.yld,temp:b.temp,grind:b.grind,bloomWater:b.bloomWater||0,bloomTime:b.bloomTime||0,time:0,notes:"",rating:0};
+  }
+  return{dose:r.dose,yld:r.yld,temp:r.temp,grind:r.grind,time:0,notes:"",rating:0};
+}
+function lastMethod(){try{return localStorage.getItem("et_method")===PO?PO:"Espresso";}catch{return"Espresso";}}
+function rememberMethod(m){try{localStorage.setItem("et_method",m);}catch{}}
+function MethodToggle({value,onChange}){
+  const t=useT();
+  return <div style={{display:"flex",background:t.BG,border:`1px solid ${t.BORDER}`,borderRadius:12,padding:3,marginBottom:10}}>
+    {["Espresso",PO].map(m=><button key={m} type="button" onClick={()=>onChange(m)} style={{flex:1,padding:"10px 0",border:"none",borderRadius:9,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",background:value===m?t.BR:"transparent",color:value===m?"#fff":t.MT}}>{m==="Espresso"?"☕ Espresso":"🫖 Pour Over"}</button>)}
+  </div>;
+}
+function BloomFields({f,set,IS,small}){
+  const t=useT();
+  return <div style={{background:small?t.BG:t.CARD,border:small?"none":`1px solid ${t.BORDER}`,borderRadius:small?12:14,padding:small?"12px 14px":16,marginBottom:10}}>
+    <div style={{fontWeight:700,fontSize:small?13:14,color:t.TX,marginBottom:8}}>🌸 Bloom <span style={{fontWeight:400,color:t.MT,fontSize:11}}>(optional)</span></div>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+      {[["💧 Wasser (g)","bloomWater"],["⏱ Zeit (s)","bloomTime"]].map(([l,k])=>(
+        <div key={k}><div style={{fontSize:11,color:t.MT,marginBottom:4}}>{l}</div><input type="number" inputMode="numeric" value={f[k]||""} onChange={e=>set(k,+e.target.value)} style={IS}/></div>
+      ))}
+    </div>
+  </div>;
+}
 function GN({value,onChange,big}){
   const t=useT();
   const[txt,setTxt]=useState(String(value));
@@ -134,9 +163,8 @@ function Stats({recipes,onBack}){
   const now=Date.now();
   const wk=Array.from({length:6},(_,i)=>{const e=now-i*7*86400000,s=e-7*86400000;return{l:i===0?"Diese\nWoche":i===1?"Letzte\nWoche":`W-${i+1}`,c:ab.filter(b=>b.date>=s&&b.date<e).length};}).reverse();
   const mw=Math.max(...wk.map(w=>w.c),1);
-  const mc={};recipes.forEach(r=>{mc[r.brew]=(mc[r.brew]||0)+1;});
-  const ms=Object.entries(mc).sort((a,b)=>b[1]-a[1]);
-  const mm=Math.max(...ms.map(m=>m[1]),1);
+  const mm2=["Espresso",PO].map(m=>{const x=ab.filter(b=>mOf(b)===m);return[m,x.length,avgR(x)];}).filter(x=>x[1]>0);
+  const mx2=Math.max(...mm2.map(m=>m[1]),1);
   const cd={background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:14,padding:16,marginBottom:12};
   return <div style={{minHeight:"100vh",background:t.BG}}>
     <div style={{background:t.CARD,padding:"18px 20px",borderBottom:`1px solid ${t.BORDER}`,position:"sticky",top:0,zIndex:10}}>
@@ -144,7 +172,7 @@ function Stats({recipes,onBack}){
     </div>
     <div style={{padding:"14px 14px 120px"}}>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:12}}>
-        {[["☕",recipes.length,"Bohnen"],["📖",ab.length,"Shots"],["⭐",as,"Ø Bewertung"]].map(([ico,val,lbl])=>(
+        {[["☕",recipes.length,"Bohnen"],["📖",ab.length,"Brühungen"],["⭐",as,"Ø Bewertung"]].map(([ico,val,lbl])=>(
           <div key={lbl} style={{...cd,textAlign:"center",marginBottom:0}}><div style={{fontSize:20}}>{ico}</div><div style={{fontWeight:900,fontSize:22,color:t.TX,marginTop:4}}>{val}</div><div style={{fontSize:11,color:t.MT}}>{lbl}</div></div>
         ))}
       </div>
@@ -158,7 +186,7 @@ function Stats({recipes,onBack}){
         </div>
       </div>}
       <div style={cd}>
-        <div style={{fontWeight:700,fontSize:14,color:t.TX,marginBottom:14}}>📅 Shots pro Woche</div>
+        <div style={{fontWeight:700,fontSize:14,color:t.TX,marginBottom:14}}>📅 Brühungen pro Woche</div>
         <div style={{display:"flex",alignItems:"flex-end",gap:6,height:90}}>
           {wk.map((w,i)=>(
             <div key={i} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
@@ -169,12 +197,12 @@ function Stats({recipes,onBack}){
           ))}
         </div>
       </div>
-      {ms.length>0&&<div style={cd}>
-        <div style={{fontWeight:700,fontSize:14,color:t.TX,marginBottom:12}}>☕ Brew-Methoden</div>
-        {ms.map(([m,c])=>(
+      {ab.length>0&&<div style={cd}>
+        <div style={{fontWeight:700,fontSize:14,color:t.TX,marginBottom:12}}>☕ Brühungen nach Methode</div>
+        {mm2.map(([m,c,avg])=>(
           <div key={m} style={{marginBottom:10}}>
-            <div style={{display:"flex",justifyContent:"space-between",fontSize:12,color:t.TX,marginBottom:4}}><span>{m}</span><span style={{fontWeight:700}}>{c}</span></div>
-            <div style={{background:t.BORDER,borderRadius:4,height:8}}><div style={{background:t.BR,height:"100%",width:`${(c/mm)*100}%`,borderRadius:4}}/></div>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:12,color:t.TX,marginBottom:4}}><span>{m==="Espresso"?"☕ Espresso":"🫖 Pour Over"}</span><span style={{fontWeight:700}}>{c}{avg>0?` · Ø ${avg.toFixed(1)}★`:""}</span></div>
+            <div style={{background:t.BORDER,borderRadius:4,height:8}}><div style={{background:t.BR,height:"100%",width:`${(c/mx2)*100}%`,borderRadius:4}}/></div>
           </div>
         ))}
       </div>}
@@ -185,15 +213,17 @@ function Stats({recipes,onBack}){
 function QS({recipes,onSave,onClose}){
   const t=useT(),[sid,setSid]=useState(recipes[0]?.id||null);
   const sel=recipes.find(r=>r.id===sid);
-  const [f,setF]=useState({dose:18,yld:36,temp:93,grind:10,time:0,notes:"",rating:0});
-  useEffect(()=>{if(sel)setF({dose:sel.dose,yld:sel.yld,temp:sel.temp,grind:sel.grind,time:0,notes:"",rating:0});},[sid]);
+  const[method,setMethod]=useState(lastMethod());
+  const [f,setF]=useState(()=>defaultsFor(recipes[0],lastMethod()));
+  useEffect(()=>{if(sel)setF(defaultsFor(sel,method));},[sid,method]);
   const set=(k,v)=>setF(p=>({...p,[k]:v}));
-  const save=()=>{if(!sel)return;onSave(sel.id,{...f,id:`b${Date.now()}`,date:Date.now()});onClose();};
+  const isPO=method===PO;
+  const save=()=>{if(!sel)return;rememberMethod(method);onSave(sel.id,{...f,method,id:`b${Date.now()}`,date:Date.now()});onClose();};
   const IS={background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:6,padding:"7px 8px",fontSize:14,color:t.TX,boxSizing:"border-box",fontFamily:"inherit",outline:"none",width:"100%"};
   return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.65)",zIndex:100,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
     <div style={{background:t.CARD,borderRadius:"20px 20px 0 0",width:"100%",maxWidth:480,maxHeight:"90vh",overflow:"auto"}}>
       <div style={{padding:"16px 20px",borderBottom:`1px solid ${t.BORDER}`,display:"flex",alignItems:"center",position:"sticky",top:0,background:t.CARD,zIndex:1}}>
-        <h3 style={{margin:0,flex:1,fontSize:16,fontWeight:700,color:t.TX}}>⚡ Schnell-Shot</h3>
+        <h3 style={{margin:0,flex:1,fontSize:16,fontWeight:700,color:t.TX}}>⚡ Schnell-Brühung</h3>
         <button onClick={onClose} style={{background:"none",border:"none",fontSize:22,cursor:"pointer",color:t.MT}}>✕</button>
       </div>
       <div style={{padding:"12px 16px",borderBottom:`1px solid ${t.BORDER}`}}>
@@ -210,13 +240,14 @@ function QS({recipes,onSave,onClose}){
         </div>
       </div>
       {sel&&<div style={{padding:"12px 16px 24px"}}>
+        <MethodToggle value={method} onChange={setMethod}/>
         <div style={{background:t.BG,borderRadius:12,padding:14,marginBottom:10}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
             <span style={{fontWeight:700,fontSize:13,color:t.TX}}>Messwerte</span>
             <span style={{background:t.BR,color:"#fff",borderRadius:16,padding:"2px 10px",fontSize:11,fontWeight:700}}>Ratio {fr(f.dose,f.yld)}</span>
           </div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
-            {[["⚖️ Dose","dose"],["💧 Yield","yld"],["🌡️ Temp","temp"]].map(([lbl,k])=>(
+            {(isPO?[["⚖️ Kaffee","dose"],["💧 Wasser","yld"],["🌡️ Temp","temp"]]:[["⚖️ Dose","dose"],["💧 Yield","yld"],["🌡️ Temp","temp"]]).map(([lbl,k])=>(
               <div key={k}><div style={{fontSize:10,color:t.MT,marginBottom:3}}>{lbl}</div><input type="number" value={f[k]||""} onChange={e=>set(k,+e.target.value)} style={IS}/></div>
             ))}
           </div>
@@ -226,18 +257,19 @@ function QS({recipes,onSave,onClose}){
           <GN value={f.grind} onChange={v=>set("grind",v)}/>
         </div>
         <div style={{background:t.BG,borderRadius:12,padding:"12px 14px",marginBottom:10}}>
-          <div style={{fontSize:13,fontWeight:700,color:t.TX,marginBottom:6}}>⏱ Zeit (Sekunden)</div>
+          <div style={{fontSize:13,fontWeight:700,color:t.TX,marginBottom:6}}>{isPO?"⏱ Gesamtzeit (Sekunden)":"⏱ Zeit (Sekunden)"}</div>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
             <input type="number" value={f.time||""} onChange={e=>set("time",+e.target.value)} placeholder="Sekunden" style={IS}/>
             {f.time>0&&<span style={{color:t.LBR,fontWeight:700,fontSize:13,flexShrink:0}}>{ft(f.time)}</span>}
           </div>
         </div>
+        {isPO&&<BloomFields small f={f} set={set} IS={IS}/>}
         <textarea value={f.notes} onChange={e=>set("notes",e.target.value)} placeholder="Notizen…" rows={2} style={{width:"100%",background:t.BG,border:`1px solid ${t.BORDER}`,borderRadius:10,padding:"10px 12px",fontSize:13,color:t.TX,boxSizing:"border-box",resize:"none",fontFamily:"inherit",outline:"none",marginBottom:10}}/>
         <div style={{textAlign:"center",marginBottom:14}}>
           <div style={{fontSize:12,color:t.MT,marginBottom:8}}>⭐ Bewertung</div>
           <StarRating value={f.rating} onChange={v=>set("rating",v)} size={30}/>
         </div>
-        <button onClick={save} style={{width:"100%",background:t.GR,color:"#fff",border:"none",borderRadius:12,padding:"13px",fontSize:15,fontWeight:700,cursor:"pointer"}}>✓ Shot für „{sel.name}" speichern</button>
+        <button onClick={save} style={{width:"100%",background:t.GR,color:"#fff",border:"none",borderRadius:12,padding:"13px",fontSize:15,fontWeight:700,cursor:"pointer"}}>✓ Brühung für „{sel.name}" speichern</button>
       </div>}
     </div>
   </div>;
@@ -258,7 +290,7 @@ function SP({darkMode,onToggle,onExport,onImport,onClose,snaps,onRestore,lastExp
         </div>
       </div>
       <div style={{background:t.BG,borderRadius:14,padding:"12px 16px",marginBottom:10,fontSize:12,color:t.MT,lineHeight:1.6}}>
-        <b style={{color:t.TX}}>{counts.beans} {counts.beans===1?"Bohne":"Bohnen"} · {counts.shots} {counts.shots===1?"Shot":"Shots"}</b> · {usageMB} MB belegt<br/>
+        <b style={{color:t.TX}}>{counts.beans} {counts.beans===1?"Bohne":"Bohnen"} · {counts.shots} {counts.shots===1?"Brühung":"Brühungen"}</b> · {usageMB} MB belegt<br/>
         Letztes Backup: <b style={{color:lastExport&&daysAgo(lastExport)>7?"#c0392b":t.TX}}>{lastExport?(daysAgo(lastExport)===0?"heute":`vor ${daysAgo(lastExport)} Tagen`):"noch nie"}</b><br/>
         Dauerhafter Speicher: <b style={{color:t.TX}}>{persisted?"aktiv ✓":"nicht garantiert"}</b>
       </div>
@@ -274,7 +306,7 @@ function SP({darkMode,onToggle,onExport,onImport,onClose,snaps,onRestore,lastExp
         {snaps.length===0&&<div style={{fontSize:12,color:t.MT}}>Noch keine.</div>}
         <div style={{maxHeight:150,overflowY:"auto"}}>
         {snaps.map(x=><div key={x.ts} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"6px 0",borderTop:`1px solid ${t.BORDER}`}}>
-          <div style={{fontSize:12,color:t.TX}}>{fdt(x.ts)}<div style={{fontSize:11,color:t.MT}}>{x.reason} · {x.beans} Bohnen, {x.shots} Shots</div></div>
+          <div style={{fontSize:12,color:t.TX}}>{fdt(x.ts)}<div style={{fontSize:11,color:t.MT}}>{x.reason} · {x.beans} Bohnen, {x.shots} Brühungen</div></div>
           <button onClick={()=>onRestore(x)} style={{background:t.BR,color:"#fff",border:"none",borderRadius:10,padding:"7px 12px",fontSize:12,fontWeight:700,cursor:"pointer",flexShrink:0}}>Laden</button>
         </div>)}
         </div>
@@ -285,25 +317,29 @@ function SP({darkMode,onToggle,onExport,onImport,onClose,snaps,onRestore,lastExp
 
 function BLF({recipe,existing,onSave,onCancel}){
   const t=useT();
-  const[f,setF]=useState({...(existing||{dose:recipe.dose,yld:recipe.yld,temp:recipe.temp,grind:recipe.grind,time:0,notes:"",rating:0})});
+  const m0=existing?mOf(existing):lastMethod();
+  const[f,setF]=useState(existing?{...existing,method:m0}:{...defaultsFor(recipe,m0),method:m0});
   const[tm,setTm]=useState(false);
+  const isPO=f.method===PO;
   const set=(k,v)=>setF(p=>({...p,[k]:v}));
-  const save=()=>onSave({...f,id:existing?.id||`b${Date.now()}`,date:existing?.date||Date.now()});
+  const switchM=m=>setF(p=>existing?{...p,method:m}:{...defaultsFor(recipe,m),method:m,notes:p.notes,rating:p.rating});
+  const save=()=>{rememberMethod(f.method);onSave({...f,id:existing?.id||`b${Date.now()}`,date:existing?.date||Date.now()});};
   const IS=(x={})=>({width:"100%",background:t.BG,border:`1px solid ${t.BORDER}`,borderRadius:8,padding:"9px 12px",fontSize:15,color:t.TX,boxSizing:"border-box",fontFamily:"inherit",outline:"none",...x});
   return <div style={{minHeight:"100vh",background:t.BG}}>
     <div style={{background:t.CARD,padding:"16px 20px",display:"flex",alignItems:"center",gap:12,borderBottom:`1px solid ${t.BORDER}`,position:"sticky",top:0,zIndex:10}}>
       <button onClick={onCancel} style={{background:"none",border:"none",fontSize:24,cursor:"pointer",color:t.MT,padding:4}}>←</button>
-      <div style={{flex:1,textAlign:"center"}}><div style={{fontSize:17,fontWeight:700,color:t.TX}}>{existing?"Shot bearbeiten":"Neuen Shot erfassen"}</div><div style={{fontSize:12,color:t.MT}}>{recipe.name} · {recipe.roaster}</div></div>
+      <div style={{flex:1,textAlign:"center"}}><div style={{fontSize:17,fontWeight:700,color:t.TX}}>{existing?"Brühung bearbeiten":"Neue Brühung erfassen"}</div><div style={{fontSize:12,color:t.MT}}>{recipe.name} · {recipe.roaster}</div></div>
       <div style={{width:32}}/>
     </div>
     <div style={{padding:"16px 16px 110px"}}>
+      <MethodToggle value={f.method} onChange={switchM}/>
       <div style={{background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:14,padding:16,marginBottom:10}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
           <span style={{fontWeight:700,fontSize:14,color:t.TX}}>Messwerte</span>
           <span style={{background:t.BR,color:"#fff",borderRadius:20,padding:"3px 12px",fontSize:12,fontWeight:700}}>Ratio {fr(f.dose,f.yld)}</span>
         </div>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
-          {[["⚖️ Dose (g)","dose"],["💧 Yield (g)","yld"],["🌡️ Temp (°C)","temp"]].map(([lbl,k])=>(
+          {(isPO?[["⚖️ Kaffee (g)","dose"],["💧 Wasser (g)","yld"],["🌡️ Temp (°C)","temp"]]:[["⚖️ Dose (g)","dose"],["💧 Yield (g)","yld"],["🌡️ Temp (°C)","temp"]]).map(([lbl,k])=>(
             <div key={k}><div style={{fontSize:11,color:t.MT,marginBottom:4}}>{lbl}</div><input type="number" value={f[k]} onChange={e=>set(k,+e.target.value)} style={IS({padding:"8px 10px"})}/></div>
           ))}
         </div>
@@ -311,7 +347,7 @@ function BLF({recipe,existing,onSave,onCancel}){
       <GS value={f.grind} onChange={v=>set("grind",v)}/>
       <div style={{background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:14,padding:16,marginBottom:10}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-          <span style={{fontWeight:700,fontSize:14,color:t.TX}}>⏱ Extraktionszeit</span>
+          <span style={{fontWeight:700,fontSize:14,color:t.TX}}>{isPO?"⏱ Gesamtzeit":"⏱ Extraktionszeit"}</span>
           <button onClick={()=>setTm(x=>!x)} style={{background:tm?t.BR:"transparent",color:tm?"#fff":t.BR,border:`1px solid ${t.BR}`,borderRadius:20,padding:"5px 14px",cursor:"pointer",fontSize:12,fontWeight:600}}>{tm?"⌨️ Manuell":"⏱ Timer"}</button>
         </div>
         {tm?<TW onAccept={v=>set("time",v)}/>
@@ -320,6 +356,7 @@ function BLF({recipe,existing,onSave,onCancel}){
             {f.time>0&&<span style={{color:t.LBR,fontWeight:700,fontSize:14,flexShrink:0}}>{ft(f.time)}</span>}
           </div>}
       </div>
+      {isPO&&<BloomFields f={f} set={set} IS={IS({padding:"8px 10px"})}/>}
       <div style={{background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:14,padding:16,marginBottom:10}}>
         <div style={{fontWeight:700,fontSize:14,color:t.TX,marginBottom:8}}>📝 Notizen</div>
         <textarea value={f.notes} onChange={e=>set("notes",e.target.value)} placeholder="Aromen, Eindrücke…" rows={3} style={{...IS(),resize:"vertical",fontSize:14}}/>
@@ -332,7 +369,7 @@ function BLF({recipe,existing,onSave,onCancel}){
       </div>
     </div>
     <div style={{position:"fixed",bottom:0,left:0,right:0,padding:"12px 16px",background:t.CARD,borderTop:`1px solid ${t.BORDER}`}}>
-      <button onClick={save} style={{width:"100%",background:t.GR,color:"#fff",border:"none",borderRadius:12,padding:"14px",fontSize:16,fontWeight:700,cursor:"pointer"}}>✓ Shot speichern</button>
+      <button onClick={save} style={{width:"100%",background:t.GR,color:"#fff",border:"none",borderRadius:12,padding:"14px",fontSize:16,fontWeight:700,cursor:"pointer"}}>✓ Brühung speichern</button>
     </div>
   </div>;
 }
@@ -401,9 +438,10 @@ function RF({initial,onSave,onCancel}){
 }
 
 function DV({recipe:r,onBack,onEdit,onDelete,onBrewSave,onBrewDelete,onLB}){
-  const t=useT(),[tab,setTab]=useState("info"),[sf,setSF]=useState(false),[eb,setEB]=useState(null);
+  const t=useT(),[tab,setTab]=useState("info"),[sf,setSF]=useState(false),[eb,setEB]=useState(null),[mf,setMf]=useState("Alle");
   const rc=RC[r.roast]||t.BR,brews=[...(r.brews||[])].sort((a,b)=>b.date-a.date),sa=avgR(brews);
-  if(sf||eb) return <BLF recipe={r} existing={eb||null} onSave={b=>{onBrewSave(r.id,b);setSF(false);setEB(null);setTab("tagebuch");}} onCancel={()=>{setSF(false);setEB(null);}}/>;
+  const hasBoth=brews.some(b=>mOf(b)===PO)&&brews.some(b=>mOf(b)!==PO);
+  if(sf||eb) return <BLF recipe={r} existing={eb||null} onSave={b=>{onBrewSave(r.id,b);setSF(false);setEB(null);setMf("Alle");setTab("tagebuch");}} onCancel={()=>{setSF(false);setEB(null);}}/>;
   return <div style={{minHeight:"100vh",background:t.BG}}>
     <div style={{background:t.CARD,padding:"16px 20px",display:"flex",alignItems:"center",gap:12,borderBottom:`1px solid ${t.BORDER}`,position:"sticky",top:0,zIndex:10}}>
       <button onClick={onBack} style={{background:"none",border:"none",fontSize:24,cursor:"pointer",color:t.MT,padding:4}}>←</button>
@@ -445,7 +483,7 @@ function DV({recipe:r,onBack,onEdit,onDelete,onBrewSave,onBrewDelete,onLB}){
             <div><div style={{fontSize:11,color:t.MT}}>💧 Std.-Ratio</div><div style={{fontWeight:800,fontSize:16,color:t.TX}}>{r.ratio||fr(r.dose,r.yld)}</div></div>
           </div>
           {brews.length>0&&<div style={{textAlign:"center",background:t.BG,borderRadius:12,padding:"10px 0"}}>
-            <div style={{fontSize:11,color:t.MT,marginBottom:4}}>Ø aus {brews.length} Shot{brews.length!==1?"s":""}</div>
+            <div style={{fontSize:11,color:t.MT,marginBottom:4}}>Ø aus {brews.length} Brühung{brews.length!==1?"en":""}</div>
             <StarRating value={Math.round(sa*2)/2} size={22}/>
             <div style={{fontSize:12,color:t.LBR,fontWeight:700,marginTop:3}}>{sa.toFixed(1)} / 5</div>
           </div>}
@@ -460,28 +498,34 @@ function DV({recipe:r,onBack,onEdit,onDelete,onBrewSave,onBrewDelete,onLB}){
         {r.notes&&<div style={{background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:14,padding:16}}><div style={{fontSize:11,color:t.MT,marginBottom:4}}>📝 Notizen</div><div style={{fontSize:14,color:t.TX,lineHeight:1.6}}>{r.notes}</div></div>}
       </>}
       {tab==="tagebuch"&&<>
-        {brews.length===0?<div style={{textAlign:"center",color:t.MT,marginTop:50}}><div style={{fontSize:48}}>📖</div><div style={{fontWeight:600,color:t.TX,marginTop:10}}>Noch keine Shots erfasst</div></div>
+        {brews.length===0?<div style={{textAlign:"center",color:t.MT,marginTop:50}}><div style={{fontSize:48}}>📖</div><div style={{fontWeight:600,color:t.TX,marginTop:10}}>Noch keine Brühungen erfasst</div></div>
         :<>
           {brews.length>1&&<div style={{background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:14,padding:16,marginBottom:14}}>
             <div style={{fontWeight:700,fontSize:14,color:t.TX,marginBottom:10}}>📊 Übersicht</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,textAlign:"center"}}>
-              <div><div style={{fontSize:11,color:t.MT}}>Shots</div><div style={{fontWeight:800,fontSize:18,color:t.TX}}>{brews.length}</div></div>
+              <div><div style={{fontSize:11,color:t.MT}}>Brühungen</div><div style={{fontWeight:800,fontSize:18,color:t.TX}}>{brews.length}</div></div>
               <div><div style={{fontSize:11,color:t.MT}}>Ø Bewertung</div><div style={{fontWeight:800,fontSize:18,color:t.ST}}>{sa.toFixed(1)}★</div></div>
               <div><div style={{fontSize:11,color:t.MT}}>Letzter</div><div style={{fontWeight:700,fontSize:12,color:t.TX,marginTop:2}}>{fd(brews[0].date)}</div></div>
             </div>
           </div>}
-          {brews.map((b,i)=>{const prev=brews[i+1],gd=prev!=null?b.grind-prev.grind:null;
+          {hasBoth&&<div style={{display:"flex",gap:8,marginBottom:12}}>
+            {["Alle","Espresso",PO].map(m=><button key={m} onClick={()=>setMf(m)} style={{background:mf===m?t.BR:t.CARD,color:mf===m?"#fff":t.MT,border:`1px solid ${mf===m?t.BR:t.BORDER}`,borderRadius:20,padding:"5px 14px",fontSize:12,cursor:"pointer",fontFamily:"inherit",fontWeight:600}}>{m}</button>)}
+          </div>}
+          {brews.map((b,i)=>{
+            const m=mOf(b);
+            if(mf!=="Alle"&&m!==mf)return null;
+            const prev=brews.slice(i+1).find(x=>mOf(x)===m),gd=prev?b.grind-prev.grind:null,po=m===PO;
             return <div key={b.id} style={{background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:16,padding:16,marginBottom:12}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:10}}>
-                <div><div style={{fontSize:12,color:t.LBR,fontWeight:700}}>Shot #{brews.length-i}</div><div style={{fontSize:12,color:t.MT}}>{fdt(b.date)}</div></div>
+                <div><div style={{fontSize:12,color:t.LBR,fontWeight:700}}>Brühung #{brews.length-i} · <span style={{background:t.BG,borderRadius:8,padding:"1px 7px",color:t.BR}}>{po?"🫖 Pour Over":"☕ Espresso"}</span></div><div style={{fontSize:12,color:t.MT,marginTop:2}}>{fdt(b.date)}</div></div>
                 <div style={{display:"flex",gap:4,alignItems:"center"}}>
                   {b.rating>0&&<SD value={b.rating} size={13}/>}
                   <button onClick={()=>setEB(b)} style={{background:"none",border:"none",fontSize:16,cursor:"pointer",padding:"2px 4px",color:t.LBR}}>✏️</button>
-                  <button onClick={()=>{if(window.confirm("Shot löschen?"))onBrewDelete(r.id,b.id);}} style={{background:"none",border:"none",fontSize:16,cursor:"pointer",padding:"2px 4px",color:"#c0392b"}}>🗑️</button>
+                  <button onClick={()=>{if(window.confirm("Brühung löschen?"))onBrewDelete(r.id,b.id);}} style={{background:"none",border:"none",fontSize:16,cursor:"pointer",padding:"2px 4px",color:"#c0392b"}}>🗑️</button>
                 </div>
               </div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,marginBottom:8}}>
-                {[["⚖️",`${b.dose}g`],["💧",`${b.yld}g`],["🌡️",`${b.temp}°C`],["⏱",ft(b.time)]].map(([ico,v])=>(
+                {[["⚖️",`${b.dose}g`],["💧",`${b.yld}g`],["🌡️",b.temp?`${b.temp}°C`:"–"],["⏱",ft(b.time)]].map(([ico,v])=>(
                   <div key={ico} style={{background:t.BG,borderRadius:10,padding:"8px 6px",textAlign:"center"}}>
                     <div style={{fontSize:10,color:t.MT}}>{ico}</div><div style={{fontWeight:700,fontSize:13,color:t.TX}}>{v}</div>
                   </div>
@@ -494,6 +538,7 @@ function DV({recipe:r,onBack,onEdit,onDelete,onBrewSave,onBrewDelete,onLB}){
                   {gd===0&&<span style={{fontSize:10,color:t.MT}}>= gleich</span>}
                 </div>
                 <div style={{background:t.BG,borderRadius:10,padding:"6px 12px",fontSize:12,color:t.TX}}>Ratio <strong>{fr(b.dose,b.yld)}</strong></div>
+                {po&&b.bloomWater>0&&<div style={{background:t.BG,borderRadius:10,padding:"6px 12px",fontSize:12,color:t.TX}}>🌸 Bloom <strong>{b.bloomWater} g{b.bloomTime>0?` · ${b.bloomTime} s`:""}</strong></div>}
               </div>
               {b.notes&&<div style={{background:t.BG,borderRadius:10,padding:"8px 12px",fontSize:13,color:t.TX,lineHeight:1.5,fontStyle:"italic"}}>„{b.notes}"</div>}
             </div>;
@@ -502,7 +547,7 @@ function DV({recipe:r,onBack,onEdit,onDelete,onBrewSave,onBrewDelete,onLB}){
       </>}
     </div>
     <div style={{position:"fixed",bottom:16,right:16}}>
-      <button onClick={()=>setSF(true)} style={{background:t.GR,color:"#fff",border:"none",borderRadius:28,padding:"13px 22px",fontSize:15,fontWeight:700,cursor:"pointer",boxShadow:"0 4px 20px rgba(0,0,0,0.25)"}}>+ Shot</button>
+      <button onClick={()=>setSF(true)} style={{background:t.GR,color:"#fff",border:"none",borderRadius:28,padding:"13px 22px",fontSize:15,fontWeight:700,cursor:"pointer",boxShadow:"0 4px 20px rgba(0,0,0,0.25)"}}>+ Brühung</button>
     </div>
   </div>;
 }
@@ -639,12 +684,12 @@ function Home({recipes,onOpen,onQuick,onSettings}){
   const weekAgo=Date.now()-7*86400000;
   const week=shots.filter(x=>x.b.date>=weekAgo).length;
   const cd={background:t.CARD,border:`1px solid ${t.BORDER}`,borderRadius:14};
-  const tiles=[[shots.length,shots.length===1?"Shot":"Shots"],[week,"letzte 7 Tage"],[recipes.length,recipes.length===1?"Bohne":"Bohnen"]];
+  const tiles=[[shots.length,shots.length===1?"Brühung":"Brühungen"],[week,"letzte 7 Tage"],[recipes.length,recipes.length===1?"Bohne":"Bohnen"]];
   return <div style={{minHeight:"100vh",background:t.BG,paddingBottom:130}}>
     <div style={{padding:"calc(18px + env(safe-area-inset-top)) 16px 10px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
       <button onClick={onSettings} aria-label="Einstellungen" style={{background:"none",border:"none",padding:6,cursor:"pointer",color:t.TX,fontSize:22,lineHeight:1}}>⚙️</button>
       <h1 style={{margin:0,fontSize:26,fontWeight:800,color:t.TX,flex:1,paddingLeft:12,letterSpacing:0.3}}>Übersicht</h1>
-      <button onClick={onQuick} aria-label="Shot hinzufügen" style={{width:48,height:48,borderRadius:24,border:"none",background:t.BR,color:"#fff",fontSize:30,lineHeight:1,cursor:"pointer",boxShadow:"0 2px 10px rgba(0,0,0,0.18)"}}>+</button>
+      <button onClick={onQuick} aria-label="Brühung hinzufügen" style={{width:48,height:48,borderRadius:24,border:"none",background:t.BR,color:"#fff",fontSize:30,lineHeight:1,cursor:"pointer",boxShadow:"0 2px 10px rgba(0,0,0,0.18)"}}>+</button>
     </div>
     <div style={{padding:"4px 14px"}}>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:6}}>
@@ -653,9 +698,9 @@ function Home({recipes,onOpen,onQuick,onSettings}){
           <div style={{fontSize:13,color:t.TX,marginTop:4,lineHeight:1.3}}>{l}</div>
         </div>)}
       </div>
-      <h2 style={{fontSize:22,fontWeight:700,color:t.TX,margin:"22px 4px 10px"}}>Letzte Shots</h2>
+      <h2 style={{fontSize:22,fontWeight:700,color:t.TX,margin:"22px 4px 10px"}}>Letzte Brühungen</h2>
       {shots.length===0
-        ?<div style={{...cd,padding:"28px 16px",textAlign:"center",color:t.MT,fontSize:14}}>Noch keine Shots.<br/>Tippe oben auf <b>+</b>, um den ersten zu protokollieren.</div>
+        ?<div style={{...cd,padding:"28px 16px",textAlign:"center",color:t.MT,fontSize:14}}>Noch keine Brühungen.<br/>Tippe oben auf <b>+</b>, um die erste zu protokollieren.</div>
         :shots.slice(0,8).map(({b,r})=>{
           const d=new Date(b.date);
           return <div key={b.id} onClick={()=>onOpen(r.id)} style={{...cd,display:"flex",alignItems:"center",padding:"12px 14px",marginBottom:10,cursor:"pointer"}}>
@@ -666,6 +711,7 @@ function Home({recipes,onOpen,onQuick,onSettings}){
             </div>
             <div style={{width:2,alignSelf:"stretch",background:t.BORDER,margin:"0 14px 0 6px",borderRadius:1}}/>
             <div style={{flex:1,minWidth:0}}>
+              <div style={{fontSize:10,color:t.LBR,fontWeight:700,letterSpacing:0.5}}>{mOf(b)===PO?"🫖 POUR OVER":"☕ ESPRESSO"}</div>
               <div style={{fontWeight:800,fontSize:15,color:t.TX,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{r.name}</div>
               <div style={{fontSize:13,color:t.MT,marginTop:2}}>⚖️ {b.dose}→{b.yld} g{b.time>0?` · ${b.time} s`:""}</div>
               <div style={{fontSize:13,color:t.MT,display:"flex",alignItems:"center",gap:8,marginTop:1}}>⚙️ Mahlgrad {b.grind}{b.rating>0&&<SD value={b.rating} size={12}/>}</div>
@@ -696,7 +742,7 @@ function ImportDlg({info,onMerge,onReplace,onCancel}){
   return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.65)",zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
     <div style={{background:t.CARD,borderRadius:18,width:"100%",maxWidth:420,padding:20}}>
       <div style={{fontSize:17,fontWeight:800,color:t.TX,marginBottom:6}}>📥 Backup importieren</div>
-      <div style={{fontSize:13,color:t.MT,lineHeight:1.5}}>Datei: <b style={{color:t.TX}}>{info.beans} Bohnen, {info.shots} Shots</b>.<br/>Jetzt in der App: <b style={{color:t.TX}}>{info.curBeans} Bohnen, {info.curShots} Shots</b>.<br/>Vorher wird automatisch eine Sicherung der aktuellen Daten angelegt.</div>
+      <div style={{fontSize:13,color:t.MT,lineHeight:1.5}}>Datei: <b style={{color:t.TX}}>{info.beans} Bohnen, {info.shots} Brühungen</b>.<br/>Jetzt in der App: <b style={{color:t.TX}}>{info.curBeans} Bohnen, {info.curShots} Brühungen</b>.<br/>Vorher wird automatisch eine Sicherung der aktuellen Daten angelegt.</div>
       <button onClick={onMerge} style={btn(t.BR,"#fff")}>Zusammenführen (nichts geht verloren)</button>
       <button onClick={onReplace} style={btn("none","#c0392b")}>Alles ersetzen</button>
       <button onClick={onCancel} style={btn("none",t.MT)}>Abbrechen</button>
@@ -738,7 +784,7 @@ function App(){
   const safely=async(reason,fn)=>{try{await DBS.snapshot(recipes,reason,true);}catch{}fn();refresh();};
   const toggleDark=()=>{const n=!dark;setDark(n);try{localStorage.setItem("et_dark",JSON.stringify(n));}catch{}};
   const upsert=r=>{const next=recipes.find(x=>x.id===r.id)?recipes.map(x=>x.id===r.id?r:x):[r,...recipes];persist(next);setSelId(r.id);setView("detail");};
-  const del=id=>{if(!window.confirm("Bohne und alle Shots löschen?"))return;safely("Vor dem Löschen",()=>{persist(recipes.filter(x=>x.id!==id));setSelId(null);setView("list");});};
+  const del=id=>{if(!window.confirm("Bohne und alle Brühungen löschen?"))return;safely("Vor dem Löschen",()=>{persist(recipes.filter(x=>x.id!==id));setSelId(null);setView("list");});};
   const saveBrew=(rid,brew)=>{persist(recipes.map(r=>{if(r.id!==rid)return r;const b=r.brews||[];return{...r,brews:b.find(x=>x.id===brew.id)?b.map(x=>x.id===brew.id?brew:x):[brew,...b]};}));};
   const delBrew=(rid,bid)=>{safely("Vor dem Löschen",()=>persist(recipes.map(r=>r.id===rid?{...r,brews:(r.brews||[]).filter(b=>b.id!==bid)}:r)));};
   const exportData=async()=>{
@@ -774,7 +820,7 @@ function App(){
     safely("Vor dem Import",()=>{persist(mode==="merge"?mergeRecipes(recipes,inc):inc);setSelId(null);setView("list");setSt(false);flash("Import abgeschlossen ✓");});
   };
   const restore=async x=>{
-    if(!window.confirm(`Sicherung vom ${fdt(x.ts)} (${x.beans} Bohnen, ${x.shots} Shots) laden? Die aktuellen Daten werden vorher ebenfalls gesichert.`))return;
+    if(!window.confirm(`Sicherung vom ${fdt(x.ts)} (${x.beans} Bohnen, ${x.shots} Brühungen) laden? Die aktuellen Daten werden vorher ebenfalls gesichert.`))return;
     const d=await DBS.getSnap(x.ts);
     if(!Array.isArray(d)){alert("Diese Sicherung ist nicht lesbar.");return;}
     safely("Vor dem Wiederherstellen",()=>{persist(sanitize(d));setSelId(null);setView("list");setSt(false);flash("Sicherung geladen ✓");});
@@ -811,7 +857,7 @@ function App(){
         <div style={{background:theme.CARD,padding:"18px 16px 12px",borderBottom:`1px solid ${theme.BORDER}`,position:"sticky",top:0,zIndex:10}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
             <div><div style={{fontSize:19,fontWeight:900,color:theme.TX}}>☕ Espresso Tagebuch</div>
-              <div style={{fontSize:11,color:theme.MT}}>{recipes.length} Bohne{recipes.length!==1?"n":""} · {ts} Shots</div></div>
+              <div style={{fontSize:11,color:theme.MT}}>{recipes.length} Bohne{recipes.length!==1?"n":""} · {ts} Brühungen</div></div>
             <div style={{display:"flex",gap:6,alignItems:"center"}}>
               <button onClick={()=>setSt(true)} style={{background:"none",border:"none",fontSize:20,cursor:"pointer",padding:4}}>⚙️</button>
               <button onClick={()=>setView("add")} style={{background:theme.BR,color:"#fff",border:"none",borderRadius:22,padding:"8px 14px",fontWeight:700,fontSize:13,cursor:"pointer"}}>+ Bohne</button>
@@ -837,7 +883,7 @@ function App(){
           </div>:shown.map(r=><Card key={r.id} r={r} onClick={()=>{setSelId(r.id);setView("detail");}}/>)}
         </div>
         {recipes.length>0&&<div style={{position:"fixed",bottom:"calc(78px + env(safe-area-inset-bottom))",right:16,zIndex:40}}>
-          <button onClick={()=>setQs(true)} style={{background:theme.BR,color:"#fff",border:"none",borderRadius:28,padding:"12px 18px",fontSize:14,fontWeight:700,cursor:"pointer",boxShadow:"0 4px 20px rgba(0,0,0,0.25)"}}>⚡ Schnell-Shot</button>
+          <button onClick={()=>setQs(true)} style={{background:theme.BR,color:"#fff",border:"none",borderRadius:28,padding:"12px 18px",fontSize:14,fontWeight:700,cursor:"pointer",boxShadow:"0 4px 20px rgba(0,0,0,0.25)"}}>⚡ Schnell-Brühung</button>
         </div>}
       </>}
       {view==="list"&&<TabBar tab={tab} setTab={setTab}/>}
